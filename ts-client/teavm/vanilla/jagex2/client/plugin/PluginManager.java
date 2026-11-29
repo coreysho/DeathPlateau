@@ -66,6 +66,17 @@ public class PluginManager {
     public void onLocalGraphic(int id, int delay) { }
     public void onLocalAnimation(int id) { }
     public void onNpcDespawned(int npcId, String name, boolean dead, int sceneTileX, int sceneTileZ) { }
+    // Attack Styles (client API 16): no plugin hides a component, so every one is drawn and clickable.
+    public boolean isComponentHidden(int comId) { return false; }
+    // Item identification, charges and tags (client API 16): nothing draws on an item or adds a row to its menu.
+    public boolean hasItemOverlays() { return false; }
+    public void renderItemSlot(int componentId, int slot, int itemId, int quantity, int x, int y,
+        jagex2.graphics.Pix32 icon) { }
+    public List<String[]> itemMenuOptions(int componentId, int slot, int itemId, int quantity) {
+        return new ArrayList<String[]>();
+    }
+    public void onItemMenuOption(String option, String target, int componentId, int slot, int itemId,
+        int quantity) { }
     public boolean onMenuOptionClicked(String option, int action, int paramA, int paramB, int paramC,
         jagex2.client.plugin.event.MenuOptionClicked.Target target) { return false; }
     public boolean onViewportClick(int x, int y) { return false; }
