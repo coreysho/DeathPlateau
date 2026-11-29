@@ -59,6 +59,13 @@ public class PluginManager {
     public List<String> playerMenuOptions() { return new ArrayList<String>(); }
     public void onPlayerMenuOption(String option, String playerName) { }
     public boolean onGameMessage(String text) { return false; }
+    // Item prices / Chat notifications: a text component's words, and a chat line's colour (-1 = usual).
+    public String componentText(int comId, String text) { return text; }
+    public int chatLineColour(String sender, String message, int type) { return -1; }
+    // Timers / Boss timers: graphics and animations on you, and an npc leaving the scene.
+    public void onLocalGraphic(int id, int delay) { }
+    public void onLocalAnimation(int id) { }
+    public void onNpcDespawned(int npcId, String name, boolean dead, int sceneTileX, int sceneTileZ) { }
     public boolean onMenuOptionClicked(String option, int action, int paramA, int paramB, int paramC,
         jagex2.client.plugin.event.MenuOptionClicked.Target target) { return false; }
     public boolean onViewportClick(int x, int y) { return false; }
