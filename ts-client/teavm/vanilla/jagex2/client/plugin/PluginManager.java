@@ -90,6 +90,23 @@ public class PluginManager {
         return new ArrayList<SettingsMenuOpening.Row>();
     }
 
+    // Login (client API 15): nothing to tell on a login.
+    public void onLoginAccepted(String username) { }
+    // Key Remapping (client API 18): every key is the key pressed, and the chat line is the usual words and "*".
+    public int remapKey(int code, int key, boolean pressed) { return key; }
+    public String chatInputText(String typed) { return (typed == null ? "" : typed) + "*"; }
+    // Friend Notes (client API 18): no rows on a friend's name, and no plugin ever asks the input box anything.
+    public List<String> friendMenuOptions(String name, boolean ignoreList) { return new ArrayList<String>(); }
+    public void onTextInput(String text) { }
+    // Chat history, filter and colour (client API 18): every line shows as it arrived, in the game's own colours.
+    public String filterChatMessage(String sender, String message, int type) { return message; }
+    public String filterOverheadText(String sender, String message) { return message; }
+    public int chatPartColour(int type, boolean examine, int part, String sender, int normal) { return normal; }
+    public List<String> chatMenuOptions(int tab, int messageId, int type, String sender, String text) {
+        return new ArrayList<String>();
+    }
+    public void onChatMenuOption(String option, int tab, int messageId, int type, String sender, String text) { }
+
     public void reload() { }
     public void shutdown() { }
 
