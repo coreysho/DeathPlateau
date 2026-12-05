@@ -1,80 +1,227 @@
 #!/usr/bin/env python3
-"""Build content/sprites/bankbuttons.png out of the OSRS cache.
+"""Build the bank's sprite sheets out of the OSRS cache: Old School's bank, interface 12.
 
-The bank's bottom button bar wants OSRS's own art. Every sprite here is lifted from the OSRS
-sprite index (idx8) of `caches/newest cache` and pasted, centred, into a 36x36 tile - 36 being
-both the size of OSRS's own button background (sprite 170) and the height of the row the buttons
-sit on. There is a smaller 31x32 pair at 174/177 if the row ever needs more than twelve buttons:
-twelve 36px buttons are 432px against the 437 the bank window has between its side frames.
+    python tools/models/genbanksprites.py [--content DIR] [--cache DIR]
 
-The packer (tools/pack/sprite/media.ts, via content/sprites/meta/bankbuttons.opt) slices the strip
-back into tiles on that 36x36 grid, so THE ORDER BELOW IS THE SPRITE INDEX and has to match
-content/tools/genbankbar.py's BG_OFF / BG_ON / ICON_* constants.
+--content is the content checkout to write into (default: ../../content beside this tool, the main
+checkout's). --cache is the OSRS cache (default caches/osrs-2746, the cache interface 12 and its
+client scripts were decoded from - see "Claude outputs/osrs-bank-plan.md", phase 4).
+
+Every sprite is lifted from the OSRS sprite index (idx8) on its full canvas, so the offsets the
+cache gives it are kept, and pasted into a tile of its sheet. content/sprites/meta/<sheet>.opt
+gives the packer (Engine-TS tools/pack/sprite/media.ts) the tile size it slices the strip back
+into, so THE ORDER OF EACH SHEET BELOW IS THE SPRITE INDEX: content/tools/genbank*.py name tiles as
+`sheet,index`, and those numbers have to match.
+
+WHERE EACH SPRITE COMES FROM (interface 12 and the client scripts it runs, osrs-2746)
+  - the frame: script 228 (Old School's "steelborder", called by the bank's onLoad, script 274).
+    Backing 297 tiled 1px inside the window; corners 310..313 (25x30); edges 172 left, 315 right,
+    314 top, 173 bottom, each a 36x36 tile whose six-pixel bar sits at rows/cols 15..20; and 2546,
+    the rule under the title, the same shape. Close button 535, lit 536.
+  - the tab row: script 506 and 508. A tab is 1077, 1078 under the mouse, 1079 when it is the one
+    on show (no bottom edge, so it opens into the items). "All" is 1081 (infinity), the new-tab cell
+    is 1082 (+), both 36x32.
+  - the bottom bar: 170 / 179 (unlit / lit button), 2820 / 2821 (rearrange: swap / insert, script
+    287), 2822 (withdraw as note), 1043 search, 1342 placeholders, 1041 / 1042 deposit inventory /
+    worn. Search is 46 wide in interface 12 (component 42), so it gets a 46x36 cut of 170.
+  - the side column: 7418, the incinerator (script 5300). The wrench at the top left is 4543
+    (script 3276); 2521 is the tutorial's "?".
+  - the settings menu: 8379 / 8380, the cross and the tick of its checkboxes (scripts 1431 and
+    friends); its wide buttons are the 9-slice boxes 1141..1149 (grey) and 1150..1158 (red) that
+    scripts 835 / 836 lay out, baked here to the sizes genbankextras.py draws.
 
 Magenta (0xFF00FF) is the packer's transparent colour, so any source pixel that happens to be
-exactly magenta is nudged to 0xFE00FE - invisible to the eye, and not a hole.
+exactly magenta is nudged to 0xFE00FE - invisible to the eye, and not a hole. A sheet past 255
+colours is quantized here, not by the packer, so what is committed is what is drawn.
 
-The sheet is committed, so a normal build never touches the OSRS cache. Run this only when the
-sheet needs changing, from anywhere:  python tools/models/genbanksprites.py
+The sheets are committed, so a normal build never touches the OSRS cache. Run this only when a
+sheet needs changing.
 """
-import os, sys
+import argparse
+import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))          # the LostCityServer working copy
-CACHE = os.path.join(ROOT, 'caches', 'newest cache')
-OUT = os.path.join(ROOT, 'content', 'sprites', 'bankbuttons.png')
-META = os.path.join(ROOT, 'content', 'sprites', 'meta', 'bankbuttons.opt')
+KEY = (255, 0, 255)
 
-TILE = 36
-
-# index -> (osrs sprite group, what it is). The four toggle icons are the ones OSRS's own bank
-# uses: interface 12 hangs sprite 2820 off its rearrange button and 2822 off its withdraw-as
-# button, and swaps in 2821 / 2823 for the other state of each.
-SHEET = [
-    (170, 'button background, unlit'),
-    (179, 'button background, lit'),
-    (2820, 'rearrange: swap'),
-    (2821, 'rearrange: insert'),
-    (2823, 'withdraw as: item - UNUSED, the withdraw-as button is one toggle showing the note'),
-    (2822, 'withdraw as: note'),
-    (1043, 'search'),
-    (1041, 'deposit inventory'),
-    (1042, 'deposit worn items'),
-    (1342, 'placeholders: the padlock'),
-]
+# ---- the sheets. name -> (tile w, tile h, [(source, what), ...]). A source is an OSRS sprite id,
+# or a ('nine', first id, w, h) box baked from a 9-slice, or ('cut', id, w) - a sprite cut down the
+# middle and spread to w wide.
+SHEETS = {
+    'bankbuttons': (36, 36, [
+        (170, 'button background, unlit'),
+        (179, 'button background, lit'),
+        (2820, 'rearrange: swap'),
+        (2821, 'rearrange: insert'),
+        (2823, 'withdraw as: item - UNUSED, the withdraw-as button is one toggle showing the note'),
+        (2822, 'withdraw as: note'),
+        (1043, 'search'),
+        (1041, 'deposit inventory'),
+        (1042, 'deposit worn items'),
+        (1342, 'placeholders: the padlock'),
+        (7418, 'the incinerator'),
+    ]),
+    'bankframe': (36, 36, [
+        (172, 'frame: left edge'),
+        (315, 'frame: right edge'),
+        (314, 'frame: top edge'),
+        (173, 'frame: bottom edge'),
+        (2546, 'frame: the rule under the title'),
+    ]),
+    'bankcorner': (25, 30, [
+        (310, 'frame: top left'),
+        (311, 'frame: top right'),
+        (312, 'frame: bottom left'),
+        (313, 'frame: bottom right'),
+    ]),
+    'bankbacking': (88, 60, [
+        (297, 'the window backing, tiled'),
+    ]),
+    'bankclose': (26, 23, [
+        (535, 'close'),
+        (536, 'close, under the mouse'),
+    ]),
+    'banktab': (41, 40, [
+        (1077, 'tab'),
+        (1078, 'tab, under the mouse'),
+        (1079, 'tab, on show'),
+    ]),
+    'banktabicon': (36, 32, [
+        (1081, 'All: infinity'),
+        (1082, 'the new-tab cell: +'),
+    ]),
+    'bankmenu': (21, 21, [
+        (4543, 'settings: the wrench'),
+        (2521, 'tutorial: ? - not drawn yet'),
+    ]),
+    'bankcheck': (17, 17, [
+        (8379, 'checkbox: off'),
+        (8380, 'checkbox: on'),
+    ]),
+    'banksearchbg': (46, 36, [
+        (('cut', 170, 46), 'search button, unlit'),
+        (('cut', 179, 46), 'search button, lit'),
+    ]),
+    'bankwide': (205, 36, [
+        (('nine', 1141, 205, 36), 'settings button, grey'),
+        (('nine', 1150, 205, 36), 'settings button, red'),
+    ]),
+    'bankfillbtn': (193, 30, [
+        (('nine', 1141, 193, 30), 'Fill, grey'),
+        (('nine', 1150, 193, 30), 'Fill, red'),
+    ]),
+    'bankoption': (112, 24, [
+        (('nine', 1141, 112, 24), 'tab display option, grey'),
+        (('nine', 1150, 112, 24), 'tab display option, red'),
+    ]),
+}
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--content', default=os.path.join(ROOT, 'content'))
+    ap.add_argument('--cache', default=os.path.join(ROOT, 'caches', 'osrs-2746'))
+    ap.add_argument('--only', default=None, help='comma-separated sheet names')
+    a = ap.parse_args()
+
     sys.path.insert(0, HERE)
-    from flatcache import Store
-    import osrssprite
+    from osrsif import Cache
     from PIL import Image
 
-    st = Store(CACHE)
-    sheet = Image.new('RGB', (TILE * len(SHEET), TILE), (255, 0, 255))
-    for i, (gid, what) in enumerate(SHEET):
-        g = osrssprite.decode(st.read(8, gid))
-        s = g['sprites'][0]
-        pal = g['palette']
-        if s['w'] > TILE or s['h'] > TILE:
-            sys.exit(f'sprite {gid} is {s["w"]}x{s["h"]}, too big for a {TILE}px tile')
-        ox = i * TILE + (TILE - s['w']) // 2
-        oy = (TILE - s['h']) // 2
-        for y in range(s['h']):
-            for x in range(s['w']):
-                v = s['px'][y * s['w'] + x]
-                if not v:
-                    continue
-                c = pal[v]
-                rgb = ((c >> 16) & 255, (c >> 8) & 255, c & 255)
-                if rgb == (255, 0, 255):
-                    rgb = (254, 0, 254)
-                sheet.putpixel((ox + x, oy + y), rgb)
-        print(f'{i:2}  gid {gid:5}  {s["w"]}x{s["h"]:<6} {what}')
-    sheet.save(OUT)
-    with open(META, 'w', newline='\n') as fh:
-        fh.write(f'{TILE}x{TILE}\n')
-    print(f'{OUT}  {sheet.width}x{sheet.height}, {len(SHEET)} tiles')
+    cache = Cache(a.cache)
+
+    def sprite(gid):
+        return cache.sprite(gid)        # the full canvas, transparent as KEY
+
+    def nine(first, w, h):
+        """A w x h box from a 9-slice: tl, top, tr, left, centre, right, bl, bottom, br."""
+        p = [sprite(first + i) for i in range(9)]
+        cw, ch = p[0].width, p[0].height
+        im = Image.new('RGB', (w, h), KEY)
+        for y in range(ch, h - ch, p[4].height):
+            for x in range(cw, w - cw, p[4].width):
+                im.paste(p[4], (x, y))
+        for x in range(cw, w - cw, p[1].width):
+            im.paste(p[1], (x, 0))
+            im.paste(p[7], (x, h - p[7].height))
+        for y in range(ch, h - ch, p[3].height):
+            im.paste(p[3], (0, y))
+            im.paste(p[5], (w - p[5].width, y))
+        im.paste(p[0], (0, 0))
+        im.paste(p[2], (w - p[2].width, 0))
+        im.paste(p[6], (0, h - p[6].height))
+        im.paste(p[8], (w - p[8].width, h - p[8].height))
+        return im
+
+    def cut(gid, w):
+        """A button background spread to w wide: its left half, its right half, and its middle
+        column repeated between them."""
+        s = sprite(gid)
+        half = s.width // 2
+        im = Image.new('RGB', (w, s.height), KEY)
+        for x in range(half, w - half):
+            im.paste(s.crop((half, 0, half + 1, s.height)), (x, 0))
+        im.paste(s.crop((0, 0, half, s.height)), (0, 0))
+        im.paste(s.crop((s.width - half, 0, s.width, s.height)), (w - half, 0))
+        return im
+
+    only = set(a.only.split(',')) if a.only else None
+    for name, (tw, th, tiles) in SHEETS.items():
+        if only and name not in only:
+            continue
+        sheet = Image.new('RGB', (tw * len(tiles), th), KEY)
+        for i, (src, what) in enumerate(tiles):
+            if isinstance(src, tuple):
+                im = nine(*src[1:]) if src[0] == 'nine' else cut(*src[1:])
+            else:
+                im = sprite(src)
+            if im.width > tw or im.height > th:
+                sys.exit(f'{name}: {src} is {im.width}x{im.height}, too big for a {tw}x{th} tile')
+            ox, oy = i * tw + (tw - im.width) // 2, (th - im.height) // 2
+            px = im.load()
+            for y in range(im.height):
+                for x in range(im.width):
+                    c = px[x, y]
+                    if c == KEY:
+                        continue
+                    sheet.putpixel((ox + x, oy + y), c)
+            print(f'{name:12} {i:2}  {str(src):24} {im.width}x{im.height:<4} {what}')
+        sheet = fit_palette(sheet)
+        out = os.path.join(a.content, 'sprites', name + '.png')
+        sheet.save(out)
+        with open(os.path.join(a.content, 'sprites', 'meta', name + '.opt'), 'w', newline='\n') as fh:
+            fh.write(f'{tw}x{th}\n')
+        print(f'  -> {out}  {sheet.width}x{sheet.height}, {len(tiles)} tiles, '
+              f'{len(sheet.getcolors(1 << 20))} colours')
+
+
+def fit_palette(sheet):
+    """The packer holds a sheet to 255 colours, transparent magenta included, and quantizes past
+    that with its own choice of palette. Do it here instead, keeping magenta exact, so the committed
+    PNG is the drawn one."""
+    from PIL import Image
+    colours = {c for _, c in sheet.getcolors(1 << 20)} - {KEY}
+    if len(colours) <= 254:
+        return sheet
+    # the transparent pixels are painted an opaque colour already in the sheet before quantizing,
+    # so they cannot pull a pinkish entry into the palette that real pixels then snap to
+    filler = next(iter(colours))
+    nudged = sheet.copy()
+    mask = set()
+    for y in range(sheet.height):
+        for x in range(sheet.width):
+            if sheet.getpixel((x, y)) == KEY:
+                mask.add((x, y))
+                nudged.putpixel((x, y), filler)
+    q = nudged.quantize(colors=254, method=Image.Quantize.MEDIANCUT).convert('RGB')
+    for y in range(q.height):
+        for x in range(q.width):
+            if (x, y) in mask:
+                q.putpixel((x, y), KEY)
+            elif q.getpixel((x, y)) == KEY:
+                q.putpixel((x, y), (254, 0, 254))
+    return q
 
 
 main()
