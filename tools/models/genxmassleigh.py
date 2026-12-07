@@ -30,6 +30,12 @@ read as one sleigh. The origin is the middle of the team, not the sleigh - a pro
 turns about its origin, and from the sleigh the front pair would be ~1200 units out, past the depth
 table (Model.field1220 is the reach above plus the reach below the origin, and must stay < 1500).
 
+THE TEAM IS LABELLED, so genxmasflight.py's animation can move it: label 1 is the sleigh and Santa,
+labels 2-5 the four pairs of reindeer from the sleigh forwards, each pair's yoke with it. A rein or
+the pole runs between two of those, so each end of it goes with what that end is tied to and the
+beam stretches between them. The labels are the same numbers in all three pieces, which is what
+lets one animation play on each.
+
 Units: 128 a tile, y negative is up, -z is FORWARD for every part (the toboggan's nose, the stag's
 head and Santa's toes all point that way). A projectile moving south is drawn unturned, so the
 team flies nose first.
@@ -74,7 +80,7 @@ def copy(m):
     out = dict(m)
     for k in ('vx', 'vy', 'vz', 'fa', 'fb', 'fc', 'colour'):
         out[k] = list(m[k])
-    for k in ('alpha', 'pri', 'finfo'):
+    for k in ('alpha', 'pri', 'finfo', 'vlab'):
         if m.get(k) is not None:
             out[k] = list(m[k])
     return out
@@ -167,7 +173,10 @@ def beam(p, q, thick, colour):
 def merge(parts):
     out = blank()
     alpha, any_alpha = [], any(p.get('alpha') for p in parts)
+    labelled = any(p.get('vlab') for p in parts)
+    vlab = []
     for p in parts:
+        vlab += p['vlab'] if p.get('vlab') else [0] * p['vcount']
         vo = out['vcount']
         out['vx'] += p['vx']; out['vy'] += p['vy']; out['vz'] += p['vz']
         out['fa'] += [a + vo for a in p['fa']]
@@ -178,6 +187,8 @@ def merge(parts):
         out['vcount'] += p['vcount']; out['fcount'] += p['fcount']
     if any_alpha:
         out['alpha'] = alpha
+    if labelled:
+        out['vlab'] = vlab
     out['pri'] = [0] * out['fcount']           # one priority: a depth sort, and no priority tables
     return out
 
@@ -202,6 +213,22 @@ def centroid(m, f):
     return tuple(sum(m[k][v] for v in vs) / 3 for k in ('vx', 'vy', 'vz'))
 
 
+# The team's labels (see the note at the top): genxmasflight.py's animation moves them.
+LABEL_SLEIGH = 1
+LABEL_ROW = {z: 2 + i for i, z in enumerate(ROWS)}
+
+
+def label(m, n):
+    m['vlab'] = [n] * m['vcount']
+    return m
+
+
+def label_ends(m, back, front, split_z):
+    """A beam between two labelled things: the vertices behind split_z go with `back`, the rest `front`."""
+    m['vlab'] = [back if m['vz'][i] > split_z else front for i in range(m['vcount'])]
+    return m
+
+
 def rest_on_ground(m, sink=0):
     low = max(m['vy'])
     return move(m, dy=-low + sink)
@@ -214,8 +241,10 @@ def wreck(root):
     broken = lambda f: centroid(sled, f)[0] > 10 and centroid(sled, f)[2] > 22
     body = keep_faces(sled, lambda f: not broken(f))
     chunk = keep_faces(sled, broken)
-    # tipped onto its left side and nose-down in a drift, sunk a little into the snow
-    rotate(body, 'z', -17)
+    # leaning on its left runner and nose-down in a drift, sunk a little into the snow. Only a little
+    # roll: rolled further (it was 17) the runners' curved frames stand up like ribs and it stops
+    # reading as a sleigh (staff feedback, 7 Dec 2026)
+    rotate(body, 'z', -8)
     rotate(body, 'x', -9, about=(0, 0, -62))
     rest_on_ground(body, sink=5)
     # the corner lies on its back beside it
@@ -306,14 +335,28 @@ def main():
     pole, yokes, reins = harness()
     deer = {z: [reindeer(root, side * PAIR_X, z) for side in (-1, 1)] for z in ROWS}
 
+    # labels, for the flight's animation
+    label(sled, LABEL_SLEIGH); label(rider, LABEL_SLEIGH)
+    for z, pair in deer.items():
+        for d in pair:
+            label(d, LABEL_ROW[z])
+    for z, y in zip(ROWS, yokes):
+        label(y, LABEL_ROW[z])
+    for r in reins:
+        label_ends(r, LABEL_SLEIGH, LABEL_ROW[ROWS[0]], (SANTA_Z + ROWS[0]) // 2)
+    for p in pole:
+        label_ends(p, LABEL_SLEIGH, LABEL_ROW[ROWS[-1]], (ROWS[-2] + ROWS[-1]) // 2)
     team = {
         'a': [sled, rider] + reins + deer[ROWS[0]],
         'b': deer[ROWS[1]] + deer[ROWS[2]],
         'c': deer[ROWS[3]] + pole + yokes,
     }
+    ready = [copy(sled), copy(rider)]
+    for m in ready:
+        m['vlab'] = None                       # the loc on the ground has no animation
     out = {
         'loc/xmas_sleigh_wreck_8': wreck(root),
-        'loc/xmas_sleigh_ready_8': merge([copy(sled), copy(rider)]),
+        'loc/xmas_sleigh_ready_8': merge(ready),
         'npc/npc_xmas_nothing': nothing(),
     }
     for k, parts in team.items():
