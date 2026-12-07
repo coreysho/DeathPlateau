@@ -9,11 +9,10 @@ Everything is built out of models the build already has - the Troll Romance tobo
 for the sleigh, the Old School stag that stands in for a reindeer, and Santa's own nine body parts -
 so nothing here needs a cache. It writes:
 
-  models/loc/xmas_sleigh_wreck_8.ob2   THE WRECK. The toboggan tipped on its side with its nose in
-                                       the snow, its back corner snapped off and lying beside it, and
-                                       planks and a split runner scattered round. Built in the
-                                       toboggan's own units and colours: the loc config scales it and
-                                       recolours it to bare wood exactly as it did the plain sled.
+  models/loc/xmas_sleigh_wreck_8.ob2   THE WRECK. The whole toboggan nose-down and leaning a little,
+                                       its back seat board torn off and lying beside it with a split
+                                       runner. Built in the toboggan's own units and colours: the loc
+                                       config scales it and recolours it to Santa's red and gold.
   models/loc/xmas_sleigh_ready_8.ob2   THE SLEIGH WITH SANTA ABOARD, for the moment before take-off.
                                        Baked: scaled and coloured here, the loc config adds nothing.
   models/spot/xmas_team_[abc].ob2      THE TEAM IN FLIGHT: the sleigh, Santa, eight reindeer in four
@@ -236,31 +235,32 @@ def rest_on_ground(m, sink=0):
 
 # ---------------------------------------------------------------- the wreck
 def wreck(root):
+    # The sleigh in one piece, nose-down with a slight lean, the back seat board torn off and lying
+    # beside it with a split runner and a strip of trim. It used to be cut up - a back corner snapped
+    # off and stood on end, the body rolled 17 then 8 degrees - and in the client that read as a heap
+    # of ribs and fins, not a sleigh (staff feedback, 7 Dec 2026). So the damage is what is missing
+    # from it and what lies round it.
     sled = load(root, SLED)
-    # the back right corner, snapped off
-    broken = lambda f: centroid(sled, f)[0] > 10 and centroid(sled, f)[2] > 22
-    body = keep_faces(sled, lambda f: not broken(f))
-    chunk = keep_faces(sled, broken)
-    # leaning on its left runner and nose-down in a drift, sunk a little into the snow. Only a little
-    # roll: rolled further (it was 17) the runners' curved frames stand up like ribs and it stops
-    # reading as a sleigh (staff feedback, 7 Dec 2026)
-    rotate(body, 'z', -8)
-    rotate(body, 'x', -9, about=(0, 0, -62))
-    rest_on_ground(body, sink=5)
-    # the corner lies on its back beside it
-    rotate(chunk, 'x', 90)
-    rotate(chunk, 'y', 35)
-    rest_on_ground(chunk)
-    cx = sum(chunk['vx']) / chunk['vcount']; cz = sum(chunk['vz']) / chunk['vcount']
-    move(chunk, dx=int(52 - cx), dz=int(30 - cz))
+    # the seat is two flat boards side by side on top (y -47), each from mid-deck to the back; this is
+    # the right-hand one, and only its top - the rails under it stay
+    seat = lambda f: sled['colour'][f] == WOOD and centroid(sled, f)[1] < -46 and centroid(sled, f)[0] > 0 and centroid(sled, f)[2] > 0
+    body = keep_faces(sled, lambda f: not seat(f))
+    board = keep_faces(sled, seat)
+    rotate(body, 'x', -7, about=(0, 0, -62))         # nose down
+    rotate(body, 'z', -4)                            # leaning on its left runner
+    rest_on_ground(body, sink=4)
+    # the board lies flat on the snow off the right side, askew
+    cx = sum(board['vx']) / board['vcount']; cz = sum(board['vz']) / board['vcount']
+    move(board, dx=-int(cx), dz=-int(cz))
+    rotate(board, 'y', 32)
+    rotate(board, 'z', 6)
+    rest_on_ground(board, sink=-1)                  # a hair above the snow, so the ground never shows through
+    move(board, dx=60, dz=22)
     debris = [
-        plank(44, -6, 40, 8, 3, 28, WOOD),
-        plank(-46, -24, 34, 7, 3, -52, WOOD),
-        plank(-30, 52, 30, 7, 3, 74, TRIM),
-        plank(22, 70, 44, 4, 4, 12, RUNNER),      # a split length of runner
-        plank(-52, 20, 22, 6, 3, 8, WOOD, lift=3),
+        plank(-50, 26, 52, 4, 4, -14, RUNNER),        # a length of runner, split off
+        plank(44, -34, 28, 6, 3, 72, TRIM),
     ]
-    return merge([body, chunk] + debris)
+    return merge([body, board] + debris)
 
 
 # ---------------------------------------------------------------- the sleigh, Santa and the team
