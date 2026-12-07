@@ -18,6 +18,14 @@ for it). So the chin-only kit is NOT imported; instead it is added as a second b
 imported female hairstyle, which keeps them consistent with the 377 ones. The female beards ARE
 imported; the client offers "no beard" (-1) as the first choice for a woman's jaw.
 
+THE SECOND HAIR COLOUR. Old School recolours two colours per design slot: the 377 pair (6798
+hair, 8741 torso, ...) and a second one, 55232 for hair and 9104 for a top, each given a shade of
+the player's chosen colour. The 377 client knows only the first, so a face in the second is drawn
+in its raw source colour - and 55232 is a bright magenta: 181 of the imported models had magenta
+streaks through the hair and beard. Those faces are folded into the first colour of their slot
+(SECONDARY below), so they take the player's colour as everything else does. --models-only
+rewrites the models of an import already in content, for a fix like this one.
+
 IDS. Kit ids go on from the end of idk.pack, skipping 255, which the old one-byte encodings use for
 "none". The 377 protocol and save format held kit ids in one byte; ids above 254 need the engine and
 client that send them as two (the engine's save version 9 and IDK_SAVEDESIGN2). Model ids start at
@@ -31,8 +39,23 @@ import argparse, glob, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from osrsidk import load_all, PARTS
-from osrs2ob2 import convert_checked
+from osrs2ob2 import decode, encode, roundtrip, SHARED_TEXTURES
 from importosrs import hsl16_to_rgb15
+
+# Old School's second recolour of each design slot -> the one the 377 client recolours (see above)
+SECONDARY = {55232: 6798, 9104: 8741}
+
+
+def convert_kit_model(b):
+    """osrs2ob2.convert_checked, with the second hair and top colours folded into the first."""
+    m = decode(b, SHARED_TEXTURES)
+    if m is None:
+        return None, 'layout does not reconcile'
+    m['colour'] = [SECONDARY.get(c, c) for c in m['colour']]
+    ob2 = encode(m)
+    ok, why = roundtrip(ob2, m)
+    return (ob2, 'ok') if ok else (None, why)
+
 
 # the 377 config spells hair "head" in kit names (man_head_bald); keep that
 NAME_PREFIX = {p: p.replace('_hair', '_head') for p in PARTS}
@@ -102,6 +125,8 @@ def main():
                     help='.idk to write (default scripts/player/configs/osrs_kits.idk)')
     ap.add_argument('--enum-only', action='store_true',
                     help='only rewrite kit_browse.enum from the kits already in content')
+    ap.add_argument('--models-only', action='store_true',
+                    help='only rewrite the models of the kits already in content')
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
 
@@ -109,6 +134,17 @@ def main():
     enum_out = os.path.join(a.content, 'scripts', 'player', 'configs', 'kit_browse.enum')
     if a.enum_only:
         write_enums(a.content, enum_out, a.dry_run)
+        return
+    if a.models_only:
+        st, _ = load_all(a.cache)
+        mids = sorted({int(x) for x in re.findall(r'=idk_osrs_(\d+)', open(out).read())})
+        for mid in mids:
+            ob2, why = convert_kit_model(st.read(7, mid))
+            if ob2 is None:
+                raise SystemExit(f'model {mid}: {why}')
+            if not a.dry_run:
+                open(os.path.join(a.content, 'models', 'idk', f'idk_osrs_{mid}.ob2'), 'wb').write(ob2)
+        print(f'{"checked" if a.dry_run else "rewrote"} {len(mids)} models')
         return
     if os.path.exists(out) and not a.dry_run:
         raise SystemExit(f'{out} already exists - delete it (and its pack lines) to re-import.')
@@ -143,7 +179,7 @@ def main():
     def model(mid):
         name = f'idk_osrs_{mid}'
         if name not in to_write:
-            ob2, m, why = convert_checked(st.read(7, mid))
+            ob2, why = convert_kit_model(st.read(7, mid))
             if ob2 is None:
                 raise SystemExit(f'model {mid}: {why}')
             to_write[name] = ob2
