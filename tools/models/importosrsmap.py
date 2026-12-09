@@ -28,6 +28,60 @@ from animconvosrs import convert_seqs
 #   61: OSRS = hidden overlay (magenta, minimap mud)  377 = desert1 (sand)  -> 42 invisible
 OVERLAY_REMAP = {61: 42}
 
+
+def flo_colourless(content):
+    """The 377 flo ids with NO `colour=` - the textured floors (gungywater, lava...).
+
+    The client weights each underlay in its 11x11 blend by the floor's colour, and a floor that
+    never set one weighs nothing. A tile whose whole window weighs nothing divides by zero while
+    the client builds terrain, and the square never draws. Grey and black floors are not this case:
+    the client clamps their weight to one.
+    """
+    import glob, re
+    coloured = set()
+    for path in glob.glob(os.path.join(content, 'scripts', '**', '*.flo'), recursive=True):
+        cur = None
+        for line in open(path, encoding='latin-1').read().splitlines():
+            line = line.split('//')[0].strip()
+            m = re.match(r'^\[([a-z0-9_]+)\]$', line)
+            if m:
+                cur = m.group(1)
+            elif cur and line.startswith('colour='):
+                coloured.add(cur)
+    out = {}
+    for l in open(os.path.join(content, 'pack', 'flo.pack')):
+        if '=' in l:
+            i, nm = l.strip().split('=', 1)
+            if nm not in coloured:
+                out[int(i)] = nm
+    return out
+
+
+def check_underlays(reg, land, colourless):
+    """Warn about every underlay that lands on a colourless floor, and loudly about any tile whose
+    whole blend window is colourless, which is the client divide by zero. A tile stores the floor
+    id PLUS ONE, so u<n> draws flo n-1. The window is checked inside this square only; a tile near
+    an edge can be rescued by a coloured neighbour in the next square."""
+    from collections import Counter
+    hits = Counter(); dead = Counter()
+    for (lv, x, z), t in land.items():
+        u = t['un']
+        if not u or u - 1 not in colourless:
+            continue
+        hits[u] += 1
+        if all(not (v := land.get((lv, x + dx, z + dz), {}).get('un')) or v - 1 in colourless
+               for dx in range(-5, 6) for dz in range(-5, 6)):
+            dead[u] += 1
+    for u, n in hits.most_common():
+        print(f'# WARNING m{reg}: {n} tile(s) take underlay u{u}, which draws flo {u - 1} '
+              f'{colourless[u - 1]} - a floor with NO COLOUR, weighing nothing in the blend. '
+              f'Pass --underlay {u}=<floor>.')
+    if dead:
+        worst = ', '.join(f'u{u} ({n} tiles)' for u, n in dead.most_common())
+        print(f'# ERROR m{reg}: {sum(dead.values())} tile(s) have NO COLOURED UNDERLAY within five '
+              f'tiles: {worst}. The client divides by zero building this terrain and the square '
+              f'never draws. Remap them with --underlay.')
+
 def load_keys(path):
     data = json.load(open(path))
     keys = {}
@@ -117,6 +171,10 @@ def main():
     ap.add_argument('--blend', action='append', default=[],
                     help='neighbouring 377 square whose heights within 4 tiles of an imported square '
                          'are taken from OSRS too, so the seam does not step (e.g. 45_55)')
+    ap.add_argument('--underlay', action='append', default=[], metavar='U=FLONAME',
+                    help='map an Old School underlay onto a 377 floor BY NAME. U is the u<n> the '
+                         'tile stores (the floor id plus one), exactly as the warning prints it; '
+                         'the tile is written as the named floor plus one, so it draws that floor.')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--rename', action='append', default=[], metavar='ID:NAME',
                     help='name an imported loc, repeatable (e.g. 40419:gwd_door_saradomin). Without'
@@ -131,7 +189,18 @@ def main():
     src = MapSource(a.maps); st = Store(a.cache)
     locs, _ = load_osrs_locs(st)
     c377 = LI.Content377(a.content)
-    flo_max = max(int(l.split('=')[0]) for l in open(os.path.join(a.content, 'pack', 'flo.pack')) if '=' in l)
+    flo_ids = {}
+    for l in open(os.path.join(a.content, 'pack', 'flo.pack')):
+        if '=' in l:
+            i, nm = l.strip().split('=', 1); flo_ids[nm] = int(i)
+    flo_max = max(flo_ids.values())
+    underlay_remap = {}
+    for r in a.underlay:
+        u, _, dst = r.partition('=')
+        if dst not in flo_ids:
+            raise SystemExit(f'--underlay {r}: {dst} is not in pack/flo.pack')
+        underlay_remap[int(u)] = flo_ids[dst] + 1      # stored as the floor id plus one
+    colourless = flo_colourless(a.content)
     texnames = {}
     for l in open(os.path.join(a.content, 'pack', 'texture.pack')):
         if '=' in l: i, n = l.strip().split('=', 1); texnames[int(i)] = n
@@ -149,9 +218,12 @@ def main():
                     t = dict(tiles[lv][x][z])
                     if t['ov'] in OVERLAY_REMAP: t['ov'] = OVERLAY_REMAP[t['ov']]
                     if t['ov'] is not None and not (0 <= t['ov'] <= flo_max): bad_floor.add(('ov', t['ov']))
-                    if t['un'] and t['un'] > flo_max: bad_floor.add(('un', t['un']))
+                    if t['un'] in underlay_remap: t['un'] = underlay_remap[t['un']]
+                    # u<n> draws flo n-1, so the last floor in the table is u = flo_max + 1
+                    if t['un'] and t['un'] - 1 > flo_max: bad_floor.add(('un', t['un']))
                     land[(lv, x, z)] = t
         if bad_floor: print(f'# m{reg}: floor ids beyond the 377 flo table: {sorted(bad_floor)}')
+        check_underlays(reg, land, colourless)
         placed = []
         if not a.terrain_only:
             placed = src.locs(reg, ms)
