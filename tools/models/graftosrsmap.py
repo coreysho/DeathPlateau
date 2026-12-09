@@ -139,31 +139,40 @@ def read_flo_overlays(content):
 
 
 def warn_underlay(value, osrs_colour, flo_colour, flo_overlay, flo_name, warned, hits):
-    """An underlay passed through unmapped.
+    """An underlay passed through unmapped. `value` is what the tile stores: the floor id PLUS ONE.
 
-    THE FATAL CASE IS NOT A COLOUR, it is a kind. Underlays and overlays share one table here, so
-    an Old School underlay landing on a 377 OVERLAY draws nothing whatsoever - that is black
-    ground, not a wrong shade, and no colour test would have called it out because the overlay's
-    own colour can be anything. It is reported first and separately for that reason.
+    BOTH CACHES STORE AN UNDERLAY AS ITS ID PLUS ONE, exactly as they do an overlay: the 377 client
+    reads FloType[u - 1], and Old School's u7 is its underlay 6 (#906830), not 7 (#383830). Every
+    lookup here used to read `value` itself, so each warning named the floor one past the one the
+    tile draws - and --underlay wrote flo[dst] with no plus one, so a remap drew the floor before
+    the one it named: --underlay 7=dwarf_mines_dark (flo 111) drew dwarf_mines (110), grey.
+
+    THE FATAL CASE IS A FLOOR WITH NO COLOUR. The client blends underlays over an 11x11 window,
+    weighting each by its colour; a floor with no `colour=` (gungywater, lava - the textured
+    overlay floors) weighs nothing. Where every tile in a window weighs nothing, the client divides
+    by zero building the terrain, and the square never draws. The imported Ourania cave did exactly
+    that: Old School's u7 landed on 377's gungywater across the whole floor.
     """
     hits[value] += 1
     if value in warned:
         return
     warned.add(value)
-    if value in flo_overlay:
-        print(f'# WARNING underlay {value}: this build keeps {flo_name.get(value, "?")} at that id'
-              f' and it is an OVERLAY - an overlay in the underlay table DRAWS NOTHING, so those'
-              f' tiles will be black. Pass --underlay {value}=<floor>.')
+    fid = value - 1
+    if fid not in flo_colour:
+        print(f'# WARNING underlay {value}: this build keeps {flo_name.get(fid, "?")} at flo {fid},'
+              f' which has NO COLOUR and weighs nothing in the client\'s blend - a patch of these'
+              f' with no coloured underlay within five tiles divides by zero and the square never'
+              f' draws. Pass --underlay {value}=<floor>.')
         return
-    a = osrs_colour.get(value)
-    b = flo_colour.get(value)
-    if a is None or b is None:
+    a = osrs_colour.get(fid)
+    b = flo_colour.get(fid)
+    if a is None:
         return
     d = sum(abs(((a >> s) & 255) - ((b >> s) & 255)) for s in (16, 8, 0))
     if d <= MISMATCH:
         return
     print(f'# WARNING underlay {value}: Old School paints it #{a:06x}, and this build keeps '
-          f'{flo_name.get(value, "?")} (#{b:06x}) at that id'
+          f'{flo_name.get(fid, "?")} (#{b:06x}) at that id'
           f' - pass --underlay {value}=<floor> if that is wrong')
 
 
@@ -215,9 +224,10 @@ def main():
                          'this graft writes. Repeatable. Every course needs its own: the deck of '
                          'a slate town and the deck of a desert town are not the same floor.')
     ap.add_argument('--underlay', action='append', default=[], metavar='OSRS=FLONAME',
-                    help='map an Old School UNDERLAY id onto a 377 floor BY NAME. Unlike --overlay '
-                         'this one is keyed on the id exactly as the warning prints it: a tile '
-                         'stores an underlay raw and an overlay plus one.')
+                    help='map an Old School UNDERLAY onto a 377 floor BY NAME. Keyed on the id '
+                         'exactly as the warning prints it, which is what the tile stores - the '
+                         'floor id plus one, the u<n> of a .jm2. The tile is written as that '
+                         'floor plus one, so it draws the floor named.')
     ap.add_argument('--locs-only', action='store_true',
                     help='graft the locs but leave the terrain alone - for a ground-level obstacle '
                          'whose tile belongs to the 2006 town under it, like a rough wall')
@@ -278,9 +288,10 @@ def main():
         osrs_un, _, dst = r.partition('=')
         if dst not in flo:
             raise SystemExit(f'--underlay {r}: {dst} is not in pack/flo.pack')
-        # AN UNDERLAY IS STORED RAW, with no plus one - which is why --underlay and --overlay are
-        # keyed differently and the help for each says so.
-        underlay_remap[int(osrs_un)] = flo[dst]
+        # AN UNDERLAY IS STORED AS THE FLOOR ID PLUS ONE, the same as an overlay - the client reads
+        # FloType[u - 1]. This wrote flo[dst] raw, so every remap drew the floor BEFORE the one
+        # named. The key stays the stored value, which is what the warning prints.
+        underlay_remap[int(osrs_un)] = flo[dst] + 1
     flo_overlay = read_flo_overlays(a.content)
     osrs_under = read_osrs_underlay_colours(st)
     warned_un = set()
@@ -344,11 +355,12 @@ def main():
                         land[(lv, x, z)] = t
                         tchanged += 1
         if under_hits:
-            worst = ", ".join(f"{v} ({n} tiles, now {flo_name.get(v, chr(63))}"
-                              f"{', AN OVERLAY' if v in flo_overlay else ''})"
+            worst = ", ".join(f"{v} ({n} tiles, now {flo_name.get(v - 1, chr(63))}"
+                              f"{', NO COLOUR' if v - 1 not in flo_colour else ''})"
                               for v, n in under_hits.most_common(6))
             print(f'# WARNING {sum(under_hits.values())} tile(s) took an UNDERLAY this graft was '
-                  f'not told about: {worst}. An underlay on an overlay id draws nothing at all.')
+                  f'not told about: {worst}. A floor with no colour weighs nothing in the blend, '
+                  f'and a patch with nothing coloured near it stops the square drawing.')
         if roof_hits:
             worst = ", ".join(f"{v} ({n} tiles, now {flo_name.get(v - 1, chr(63))},"
                               f" --overlay {v - 1}=)"
