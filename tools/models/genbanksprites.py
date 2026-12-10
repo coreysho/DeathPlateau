@@ -115,6 +115,13 @@ SHEETS = {
         (('nine', 1141, 112, 24), 'tab display option, grey'),
         (('nine', 1150, 112, 24), 'tab display option, red'),
     ]),
+    # The quantity buttons of the furnace's jewellery windows (interfaces 446 and 6): script 2929 asks
+    # script 2932 for one, which draws it with 198 (unselected: fill 897, border 921..928) or 208
+    # (selected: fill 1040, border 929..936). Both are 37 x 37. content tools/genjewellery.py uses them.
+    'makequantity': (37, 37, [
+        (('box', 897, 921, 37, 37), 'quantity button'),
+        (('box', 1040, 929, 37, 37), 'quantity button, selected'),
+    ]),
 }
 
 
@@ -154,6 +161,44 @@ def main():
         im.paste(p[8], (w - p[8].width, h - p[8].height))
         return im
 
+    def mask(im):
+        """An L mask that is 255 wherever `im` is not the transparent colour."""
+        m = Image.new('L', im.size, 0)
+        px, mp = im.load(), m.load()
+        for y in range(im.height):
+            for x in range(im.width):
+                if px[x, y] != KEY:
+                    mp[x, y] = 255
+        return m
+
+    def box(fill, first, w, h):
+        """A w x h button as scripts 198 and 208 draw it: `fill` tiled under everything, then a
+        border of eight 9 x 9 pieces from `first`, in the scripts' order: tl, tr, bl, br, then the
+        left, top, right and bottom edges."""
+        f = sprite(fill)
+        tl, tr, bl, br, left, top, right, bottom = [sprite(first + i) for i in range(8)]
+        im = Image.new('RGB', (w, h), KEY)
+
+        def put(piece, at):     # the pieces' own transparent pixels must not punch holes in the fill
+            im.paste(piece, at, mask(piece))
+
+        for y in range(0, h, f.height):
+            for x in range(0, w, f.width):
+                im.paste(f, (x, y))
+        for x in range(9, w - 9, 9):
+            n = min(9, w - 9 - x)
+            put(top.crop((0, 0, n, 9)), (x, 0))
+            put(bottom.crop((0, 0, n, 9)), (x, h - 9))
+        for y in range(9, h - 9, 9):
+            n = min(9, h - 9 - y)
+            put(left.crop((0, 0, 9, n)), (0, y))
+            put(right.crop((0, 0, 9, n)), (w - 9, y))
+        put(tl, (0, 0))
+        put(tr, (w - 9, 0))
+        put(bl, (0, h - 9))
+        put(br, (w - 9, h - 9))
+        return im
+
     def cut(gid, w):
         """A button background spread to w wide: its left half, its right half, and its middle
         column repeated between them."""
@@ -173,7 +218,7 @@ def main():
         sheet = Image.new('RGB', (tw * len(tiles), th), KEY)
         for i, (src, what) in enumerate(tiles):
             if isinstance(src, tuple):
-                im = nine(*src[1:]) if src[0] == 'nine' else cut(*src[1:])
+                im = {'nine': nine, 'box': box, 'cut': cut}[src[0]](*src[1:])
             else:
                 im = sprite(src)
             if im.width > tw or im.height > th:
