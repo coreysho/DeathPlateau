@@ -71,10 +71,12 @@ PORTS = {
     'phasmatys': (22, [('57_54', 53, 61, 41, 59)], 17392),
     'shipyard':  (24, [('46_47', 50, 58, 11, 35)], 17396),
     'tyras':     (21, [('33_48', 22, 42, 48, 57)], 17408),
-    # the pier runs from the shore in m57_46 (x 17-24, z 0-12) south into m57_45, where the charter
-    # ship is moored. East of x 24 in m57_46 is Cabin Fever's own ship, which 474 recoloured: its
-    # ladder and barrel are quest_fever's, so this build's 377 copy of it is left alone
-    'mos':       (29, [('57_46', 17, 24, 0, 12), ('57_45', 16, 41, 38, 63)], 17406),
+    # the pier runs south from m57_46 (x 17-24, z 0-12) into m57_45, where the charter ship is moored.
+    # Its landward end joins the old jetty at x 25-26, z 9-11, which 377 closed off on its west side
+    # with a corner rail and two crates - 474's x 25 opens it. The rest of x 25 and east is Cabin
+    # Fever's own ship, which 474 recoloured: its ladder and barrel are quest_fever's, so this
+    # build's 377 copy of it is left alone
+    'mos':       (29, [('57_46', 17, 24, 0, 12), ('57_46', 25, 25, 7, 12), ('57_45', 16, 41, 38, 63)], 17406),
 }
 # on the map but not a port of this build (see the docstring)
 MAP_ONLY = {'crandor': 30}
