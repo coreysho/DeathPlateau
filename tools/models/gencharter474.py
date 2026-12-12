@@ -21,8 +21,11 @@ Musa Point's Karamja boat has too, sarimshipplank_on/_off), and they become char
 charter_gangplank_off: general_use's gangplank_board and gangplank_disembark, so Cross works as it
 does on every other ship.
 
-  left out  Mos Le'Harmless - its charter pier is in m57_45, which this build does not have at all;
-            Corsair Cove - not in 474 (2016) and not in this map. Port Tyras's square also differs
+  Mos Le'Harmless came last (DeathPlateau-Bugs#228): its pier starts in m57_46, which this build
+            had from 377 with a rowboat and rock pools where the pier is, and runs south into m57_45,
+            which it did not have at all until import474map.py brought the rest of the island in. Run
+            that import first: the pier's rectangle in m57_45 is patched like any other port's.
+  left out  Corsair Cove - not in 474 (2016) and not in this map. Port Tyras's square also differs
             from 474 over the whole of the land east of the pier (474 re-flagged the forest), so
             only the pier-and-ship block is taken there, like everywhere else.
 
@@ -37,7 +40,7 @@ THE MAP is 474 interface 95: the map of the seas (a model, 474's 17361), a port 
 17359 under the mouse) and label for each port, and the close X. 95's port buttons are layers; here
 each port is a layer <port>_port holding its marker, its label and one click box over both, whose
 hover layer is the lit marker - so one trigger per port, [if_button,charter:<port>], and the script
-hides a port by hiding its layer. Mos Le'Harmless is left out with its port. Crandor is kept: it is
+hides a port by hiding its layer. Crandor is kept: it is
 on 474's map, and the crew have a line for anyone who asks to go there.
 
 Also written: charter/configs/charter_docks.constant - each port's landing tile, on the deck beside
@@ -68,6 +71,10 @@ PORTS = {
     'phasmatys': (22, [('57_54', 53, 61, 41, 59)], 17392),
     'shipyard':  (24, [('46_47', 50, 58, 11, 35)], 17396),
     'tyras':     (21, [('33_48', 22, 42, 48, 57)], 17408),
+    # the pier runs from the shore in m57_46 (x 17-24, z 0-12) south into m57_45, where the charter
+    # ship is moored. East of x 24 in m57_46 is Cabin Fever's own ship, which 474 recoloured: its
+    # ladder and barrel are quest_fever's, so this build's 377 copy of it is left alone
+    'mos':       (29, [('57_46', 17, 24, 0, 12), ('57_45', 16, 41, 38, 63)], 17406),
 }
 # on the map but not a port of this build (see the docstring)
 MAP_ONLY = {'crandor': 30}
@@ -94,6 +101,8 @@ SPAWNS = {
     'phasmatys': [('trader_crewmember_4', 3701, 3502), ('trader_crewmember_3', 3701, 3503)],
     'shipyard':  [('trader_crewmember_1', 3001, 3033), ('trader_crewmember_2', 3001, 3034)],
     'tyras':     [('trader_crewmember_5', 2145, 3122), ('trader_crewmember_6', 2144, 3122)],
+    # the wiki's LocLine does not say which two crewmembers stand here; 3 and 4 are a guess
+    'mos':       [('trader_crewmember_3', 3672, 2930), ('trader_crewmember_4', 3671, 2930)],
 }
 HUMAN_WALK = 'human_walk_f,human_walk_b,human_walk_l,human_walk_r'
 

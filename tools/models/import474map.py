@@ -78,9 +78,13 @@ class Cache474:
         g = s.maps.get(jh('m' + reg))
         if g is None: raise SystemExit(f'no m{reg} in the 474 cache')
         return decode_terrain_377(s.st.read(5, g))
-    def locs_of(s, reg):
+    def locs_of(s, reg, keyless_empty=False):
         k = s.keys.get('l' + reg)
-        if k is None: raise SystemExit(f'no XTEA key for l{reg}')
+        if k is None:
+            # OpenRS2 has no key for a loc file that holds nothing - the open sea around an island.
+            # Only the caller can say it expects that, so it is an error unless asked for.
+            if keyless_empty: return []
+            raise SystemExit(f'no XTEA key for l{reg}')
         return osrsmap.decode_locs(container(s.st.raw(5, k['group']), k['key']))
     def model(s, mid):
         return s.st.read(7, mid)
@@ -124,6 +128,15 @@ class Resolver:
         ch = default_child(d, s.c.locs)
         if ch == -1: return ('drop', 'transformer with no default')
         if ch is not None: return s.resolve(ch)
+        # A map icon (a quest start, a dungeon entrance) has no model in 474 and the icon is all it
+        # is. import_loc writes no mapfunction, so importing one gave an invisible loc with no icon:
+        # use the 377 loc that draws the same icon - its own id where that matches, as it does for
+        # every icon 377 had.
+        if not d.get('models') and 'mapfunction' in d:
+            mf = str(d['mapfunction'])
+            if (s.c3.value(oid, 'mapfunction') or None) == mf: return ('reuse', oid)
+            for lid in sorted(s.c3.ids):
+                if (s.c3.value(lid, 'mapfunction') or None) == mf: return ('reuse', lid)
         if not d.get('models'): return ('import', oid)
         if d.get('retex'): return ('import', oid)
         sig = s.sig474(d)
@@ -259,6 +272,11 @@ def main():
                          ' left exactly as it is: only LOC lines are added, and a placement already in'
                          ' the file is not duplicated. Without --only-loc this would re-add the whole'
                          ' square, so the two go together.')
+    ap.add_argument('--keyless-empty', action='append', default=[], metavar='REGION',
+                    help='a --region whose loc file has no XTEA key in the keys JSON, to import as'
+                         ' terrain alone (open sea: OpenRS2 has no key for an empty loc file).'
+                         ' Without it a missing key is an error, so a real square is never'
+                         ' silently imported bare.')
     a = ap.parse_args()
     C = a.content
     c = Cache474(a.cache); c3 = Content377(C); R = Resolver(c, c3)
@@ -280,7 +298,7 @@ def main():
     regions = {}
     dropped = {}
     for r in a.region:
-        land, ls = c.terrain(r), c.locs_of(r)
+        land, ls = c.terrain(r), c.locs_of(r, keyless_empty=r in a.keyless_empty)
         if only:
             ls = [l for l in ls if l[0] in only]
         if skip:
@@ -294,6 +312,15 @@ def main():
         print(f'# --skip-loc {oid} matched nothing in these regions')
     used = sorted({l[0] for _, (_, ls) in regions.items() for l in ls})
     plan = {oid: R.resolve(oid) for oid in used}
+    # A loc an earlier import already brought in as loc474_<id> (or its --rename) is that import's:
+    # use it. Without this a model-less loc - every ambient sound loc - always resolves to 'import'
+    # (there are no model bytes to match on) and a second [loc474_<id>] config is written, which
+    # the build refuses as a duplicate.
+    by_name = {n: i for i, n in c3.ids.items()}
+    for oid, (k, v) in list(plan.items()):
+        nm = (rename.get(v) or f'loc474_{v}') if k == 'import' else None
+        if nm and nm in c3.cfg and nm in by_name:
+            plan[oid] = ('reuse', by_name[nm])
     kinds = {}
     for v in plan.values(): kinds[v[0]] = kinds.get(v[0], 0) + 1
     print(f'{len(used)} distinct 474 locs: {kinds}')
