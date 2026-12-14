@@ -2,7 +2,7 @@
 """Give content's locs 474's area sounds - the fountains, fires, ranges, machinery, birds and wind the
 474 client played around you - and bring the sounds with them.
 
-    python tools/models/importlocsounds474.py "caches/474 cache"
+    python tools/models/importlocsounds474.py "caches/474 cache" [--content=<content checkout>]
 
 474's loc configs carry two kinds (osrsloc.py decodes both with rev474=True):
 
@@ -125,6 +125,27 @@ def import_synths(st, ids):
     return names, len(new_pack)
 
 
+def place(block, add):
+    """A loc block's body with its sound lines replaced by add.
+
+    WHERE THEY GO is what makes a rerun a no-op. Lines it wrote before are replaced where they stand,
+    so a block whose sounds sit under a comment keeps them there. A block with none gets them after
+    its last property, not at the very end of the text before the next header: that text can end with
+    a comment that heads the NEXT section (a dashed rule, a note on what follows), and sounds written
+    below it land in the wrong block's preamble and move on every run.
+    """
+    lines = block.split('\n')
+    at = [i for i, l in enumerate(lines) if re.match(r'(bgsound|randomsound)=', l)]
+    keep = [l for l in lines if not re.match(r'(bgsound|randomsound)=', l)]
+    if at:
+        i = at[0]
+    else:
+        i = len(keep)
+        while i > 0 and (not keep[i - 1].strip() or keep[i - 1].lstrip().startswith('//')):
+            i -= 1
+    return '\n'.join(keep[:i] + add + keep[i:])
+
+
 def write_locs(matched, locs, synth):
     by_file = {}
     for name, d in matched.items():
@@ -136,8 +157,6 @@ def write_locs(matched, locs, synth):
         for name, d in entries.items():
             m = re.search(r'(?ms)^\[%s\]\n(.*?)(?=\n\[|\n*\Z)' % re.escape(name), text)
             old = m.group(1)
-            trailing = old[len(old.rstrip('\n')):]
-            body = re.sub(r'(?m)^(bgsound|randomsound)=.*\n?', '', old).rstrip('\n')
             add = []
             if 'bgsound' in d:
                 sid, rng = d['bgsound']
@@ -145,14 +164,20 @@ def write_locs(matched, locs, synth):
             if 'randomsound' in d:
                 lo, hi, rng, ids = d['randomsound']
                 add.append('randomsound=%d,%d,%d,%s' % (lo, hi, rng, ','.join(synth[s] for s in ids)))
-            text = text[:m.start(1)] + body + '\n' + '\n'.join(add) + trailing + text[m.end(1):]
+            text = text[:m.start(1)] + place(old, add) + text[m.end(1):]
         with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(text.replace('\n', nl))
     return len(by_file)
 
 
 def main():
-    st, sounds = loc_sounds(sys.argv[1])
+    global CONTENT, SYNTH_DIR
+    args = [a for a in sys.argv[1:] if not a.startswith('--content=')]
+    for a in sys.argv[1:]:
+        if a.startswith('--content='):
+            CONTENT = os.path.abspath(a.split('=', 1)[1])
+            SYNTH_DIR = os.path.join(CONTENT, 'synth', 'atmospherics', '474')
+    st, sounds = loc_sounds(args[0])
     locs = content_locs()
     matched = match_locs(sounds, locs)
     ids = set()
