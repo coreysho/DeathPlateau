@@ -20,10 +20,14 @@ survives is what holds up in a 2006 client.
      because a tile with no floor token stops the client offering the obstacle on it. That cost Al
      Kharid its first tightrope for a day.
 
-  3. A PASS-THROUGH LANDS ONE FLOOR SHORT. A jm2 tile stores the flo id PLUS ONE, and graftosrsmap
-     wrote Old School's id straight through, so overlay N landed on flo N-1. The +1 is applied only
-     where flo[N]'s own colour is nearer Old School's than flo[N-1]'s: the rule does NOT hold
-     everywhere, and assuming it once turned wooden floors into water.
+  3. A PASS-THROUGH IS USUALLY ALREADY RIGHT. A jm2 tile stores the flo id PLUS ONE, and so does
+     Old School, and this build's flo ids match Old School's at the same index - so a stored N is
+     floor N-1 on both sides and passing it straight through is correct. This rule used to read
+     Old School's def N against our flo N-1, decided overlay N had "landed one floor short", and
+     moved 832 deck tiles one floor along (Pollnivneach's white desertroof became dark road); those
+     were put back in December 2026. It now compares def N-1 with flo N-1, and moves a tile only
+     where our floor at that index is a different colour and flo[N] is Old School's colour exactly
+     enough to be plainly the same floor.
 
   Old School's overlays 161 and 155 are skipped throughout. They are the one-tile strips under the
   obstacles, they are green, and painting them was reverted once already - walking on invisible air
@@ -256,11 +260,18 @@ def main():
                             tally['marker tile over open air, drawn as nothing'] += 1
                     elif mine == their_ov:
                         # 3. a raw pass-through - but only where the colour agrees
+                        # BOTH SIDES ARE STORED AS FLOOR + 1. A stored N is floor N-1 in Old
+                        # School as well as here, so the colour wanted is Old School's def N-1,
+                        # never def N. Reading def N is what moved Pollnivneach's desertroof onto
+                        # `road`, and Al Kharid, Ardougne, Draynor and Rellekka one floor along with
+                        # it. With both sides read as N-1 a pass-through already matches, and this
+                        # only fires where our floor at that index is a different colour.
                         # NEARER IS NOT GOOD ENOUGH. The +1 only goes on where flo[N] is Old
                         # School's colour, near enough that it is plainly the same floor - every
                         # case that has ever been right came out exact. Merely closer than flo[N-1]
                         # would move Old School's 55 onto `darkrock`, 843 away from #606058, on the
                         # strength of beating a floor that was worse.
+                        d = ov.get(their_ov - 1, {})
                         want = d.get('rgb2') if d.get('rgb') == 0xFF00FF else d.get('rgb')
                         a_name, b_name = flo.get(mine - 1), flo.get(mine)
                         ca, cb = col.get(a_name), col.get(b_name)
