@@ -179,9 +179,11 @@ def warn_underlay(value, osrs_colour, flo_colour, flo_overlay, flo_name, warned,
 def warn_overlay(value, osrs_colour, flo_colour, flo_name, warned, level=0, roof_hits=None):
     """An overlay passed through unmapped.
 
-    TWO FAULTS LIVED HERE. The colour test read osrs_colour[value - 1], which is the colour of a
-    DIFFERENT Old School overlay - `value` is already the Old School id for anything unmapped, and
-    only the 377 side needs the minus one. And a colour test cannot catch the case that matters
+    `value` is what the tile stores, the floor id plus one in BOTH games, so the colour test reads
+    floor value - 1 on both sides. (An earlier version of this docstring said the opposite -
+    that `value` was Old School's own floor id and only the 377 side wanted the minus one. That
+    was the same mistake as the old plus-one shift in main(), and it hid the shift from the
+    colour test.) And a colour test cannot catch the case that matters
     anyway: Old School's course deck is #606058 and 377 keeps greyroof (#5b5b5b) at that id, so
     grey passed for grey and Al Kharid shipped 452 tiles of slate roof on a sandstone town, while
     Rellekka shipped 176 tiles of `invisible` - a roof you can see straight through.
@@ -193,20 +195,24 @@ def warn_overlay(value, osrs_colour, flo_colour, flo_name, warned, level=0, roof
         roof_hits[value] += 1
     if value in warned:
         return
-    a = osrs_colour.get(value)
-    b = flo_colour.get(value - 1)
+    # `value` is what the tile stores, in both games: floor value - 1 on EACH side. This read
+    # Old School's floor `value` against 377's `value - 1`, two different floors, and that is
+    # how "161 is #435541 in both" came to be believed - it is Old School's 161 against our 161,
+    # while the tile draws floor 160 in both.
+    fid = value - 1
+    a = osrs_colour.get(fid)
+    b = flo_colour.get(fid)
     if a is None or b is None:
         return
     d = sum(abs(((a >> s) & 255) - ((b >> s) & 255)) for s in (16, 8, 0))
     if d <= MISMATCH:
         return
     warned.add(value)
-    # --overlay IS KEYED ON WHAT THE TILE STORES, which is this Old School id minus one, so the
-    # flag printed here has to be value - 1. Printing `value` sent eight flags into the void on
-    # the Witchaven graft and read as a broken option rather than a wrong number.
-    print(f'# WARNING overlay {value}: Old School paints it #{a:06x}, and this build keeps '
-          f'{flo_name.get(value - 1, "?")} (#{b:06x}) at that id'
-          f' - pass --overlay {value - 1}=<floor> if that is wrong')
+    # --overlay IS KEYED ON WHAT THE TILE STORES, which is `value` itself now that nothing is
+    # added on the way through.
+    print(f'# WARNING overlay {value}: Old School paints floor {fid} #{a:06x}, and this build keeps '
+          f'{flo_name.get(fid, "?")} (#{b:06x}) at that id'
+          f' - pass --overlay {value}=<floor> if that is wrong')
 
 
 def main():
@@ -220,7 +226,8 @@ def main():
     ap.add_argument('--out')
     ap.add_argument('--rename', action='append', default=[], metavar='ID:NAME')
     ap.add_argument('--overlay', action='append', default=[], metavar='OSRS=FLONAME',
-                    help='map an Old School overlay id onto a 377 floor BY NAME, for the tiles '
+                    help='map an Old School overlay onto a 377 floor BY NAME, keyed on the value '
+                         'the tile stores (the o<n> of a .jm2, the floor id plus one), for the tiles '
                          'this graft writes. Repeatable. Every course needs its own: the deck of '
                          'a slate town and the deck of a desert town are not the same floor.')
     ap.add_argument('--underlay', action='append', default=[], metavar='OSRS=FLONAME',
@@ -336,15 +343,25 @@ def main():
                     if t['ov'] in overlay_remap:
                         t['ov'] = overlay_remap[t['ov']]
                     elif t['ov']:
-                        # A TILE STORES THE FLO ID PLUS ONE, so an overlay passed through RAW lands
-                        # one floor short of where it was meant to - Old School's N becomes 377's
-                        # N-1. This build imported Old School's own floors at matching ids, so
-                        # same-id is the right guess and one-short is noise: 161 is #435541 in both,
-                        # 155 is #44886e in both, 9 is #505050 in both. Without the plus one,
-                        # Draynor's balance wall - Old School overlay 161 - was painted with flo 160,
-                        # which is #ff00ff, the invisible marker, so the wall a player balances along
-                        # drew nothing at all and they appeared to walk on the roof edge over air.
-                        t['ov'] = t['ov'] + 1
+                        # AN UNMAPPED OVERLAY PASSES THROUGH UNCHANGED. Both games store a floor as
+                        # its id PLUS ONE - the 377 client reads FloType[value - 1], and Old School
+                        # reads its overlay[value - 1] the same way - and this build's flo ids match
+                        # Old School's at the same index (10 darkstone #222222, 41 invisible,
+                        # 100 mm_town_overlay #544217 in both). So the stored value already names
+                        # the same floor in both games, and nothing needs adding.
+                        #
+                        # This used to add one, on the belief that Old School's stored N was its
+                        # floor N. It is floor N-1. The extra one moved every unmapped overlay a
+                        # floor along: the Wilderness Slayer Cave's ramp (o42, invisible) became
+                        # o101, an olive town overlay, and drew as a brown slab over its stairs
+                        # (Content #346); the Stronghold Slayer Cave's o42 became o43, and
+                        # Witchaven's sand_rock (o26) became oldbrick (o27), white.
+                        #
+                        # The case that motivated it was Draynor's balance wall: Old School stores
+                        # 161 there, which is its floor 160 - primary #ff00ff, "not drawn" - and
+                        # that lands on this build's flo 160, #ff00ff, which is right. If a tile
+                        # that is not drawn in Old School should be drawn here, that is a choice
+                        # for the graft: pass --overlay <stored>=<floor>, never a global shift.
                         warn_overlay(t['ov'], osrs_colour, flo_colour, flo_name, warned, lv, roof_hits)
                     if t['un'] in underlay_remap:
                         t['un'] = underlay_remap[t['un']]
@@ -363,7 +380,7 @@ def main():
                   f'and a patch with nothing coloured near it stops the square drawing.')
         if roof_hits:
             worst = ", ".join(f"{v} ({n} tiles, now {flo_name.get(v - 1, chr(63))},"
-                              f" --overlay {v - 1}=)"
+                              f" --overlay {v}=)"
                               for v, n in roof_hits.most_common(6))
             print(f"# WARNING {sum(roof_hits.values())} tile(s) ABOVE GROUND took an overlay this "
                   f"graft was not told about: {worst}. A floor a player stands on at level 1 or "
