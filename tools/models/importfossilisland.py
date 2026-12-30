@@ -58,8 +58,8 @@ ROCKS = {11364: 'ironrock1', 11365: 'ironrock2', 11366: 'coalrock1', 11367: 'coa
 CHILD = {31427: 30926, 31428: 30928, 31429: 30930, 31430: 30932, 31431: 30934, 31432: 30936,
          30480: 30476, 30481: 30476, 30482: 30476, 31426: 30605,
          **{i: 30603 for i in range(31420, 31426)}}
-# no poll booth, no rowboat to build at the wyvern cave, no tree tops over the bare tree patches
-DROP = {8720, 29916, 31300, 31301, 31302}
+# no poll booth, no dungeon marker with no icon here, no rowboat to build at the wyvern cave, no tree tops over the bare tree patches
+DROP = {8720, 14108, 29916, 31300, 31301, 31302}
 
 # Overlays, by the value a tile stores (the floor id plus one). The sea is six depths of a newer water texture
 # here, and one water in 2006. The next lot are drawn by nothing at all in Old School, where the ground shows a
@@ -146,6 +146,7 @@ def main():
         if oid in DROP: return ('drop', 'not here')
         if oid in MULTI: return ('reuse', ids[MULTI[oid]])
         if oid == 1276: return ('reuse', ids['tree'])
+        if oid == 3263: return ('reuse', ids['swampbubbles'])  # the same bubbles, without the Underground Pass's "Cross"
         if oid in ROCKS: return ('reuse', ids[ROCKS[oid]])
         if oid in CHILD: return resolve(st, locs, c377, CHILD[oid])
         r = resolve(st, locs, c377, oid)
@@ -164,6 +165,11 @@ def main():
             if had:
                 lines[at:] = [l for l in lines[at:] if not re.match(r'op\d=|active=', l)]
                 lines.insert(len(lines) - 1, 'active=no')
+        if oid in CHILD.values():
+            # which side it is used from is the placed loc's to say, and not one of these says anything: the built wheel's
+            # own side is a tile nobody can stand on
+            at = max(i for i, l in enumerate(lines) if l == f'[{name}]')
+            lines[at:] = [l for l in lines[at:] if not l.startswith('forceapproach=')]
         for more in HACKS.get(oid, []):
             at = max(i for i, l in enumerate(lines) if l == f'[{name}]')
             if re.match(r'op\d=', more):
