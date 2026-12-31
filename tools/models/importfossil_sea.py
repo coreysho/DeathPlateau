@@ -139,11 +139,56 @@ def track_to_midi(b):
     return bytes(out)
 
 
+# The client unpacks a file into 65,000 bytes and no more (OnDemand.data). Lava is Mine is 121,216, and is its first 88 bars and
+# then the middle of them again before it goes round: it goes round at bar 88 instead.
+CLIENT_ROOM = 65000
+BARS = {507: 88}
+
+
+def fit(mid, bars):
+    """The song's first so many bars, written small: a note is let go by striking it at nothing, so that a run of notes needs its
+    first byte only once. Nothing is left ringing at the end."""
+    n, div = struct.unpack('>HH', mid[10:14]); end = bars * div * 4; p = 14; out = bytearray(mid[:14])
+    def var(q):
+        v = 0
+        while True:
+            c = mid[q]; q += 1; v = v << 7 | c & 127
+            if c < 128: return v, q
+    def put(v):
+        s = [v & 127]
+        while v > 127: v >>= 7; s.append(v & 127 | 128)
+        return bytes(reversed(s))
+    for _ in range(n):
+        stop = p + 8 + struct.unpack('>I', mid[p+4:p+8])[0]; p += 8
+        t = bytearray(); at = wrote = 0; status = running = -1; ringing = set()
+        while p < stop:
+            d, p = var(p); at += d
+            if mid[p] & 128: status = mid[p]; p += 1
+            if status == 255:
+                size, q = var(p + 1); body = mid[p-1:q+size]; ty = mid[p]; p = q + size
+                if ty == 47 or at >= end: continue
+                t += put(at - wrote) + body; wrote = at; running = -1; continue
+            size = 1 if status >> 4 in (12, 13) else 2; body = mid[p:p+size]; p += size
+            if at >= end: continue
+            st = status
+            if st >> 4 == 8: st = 144 | st & 15; body = bytes((body[0], 0))
+            if st >> 4 == 9: (ringing.add if body[1] else ringing.discard)((st, body[0]))
+            t += put(at - wrote) + (b'' if st == running else bytes((st,))) + body; wrote = at; running = st
+        for st, note in sorted(ringing):
+            t += put(end - wrote) + bytes((st, note, 0)); wrote = end
+        t += put(end - wrote if t else 0) + b'\xff\x2f\x00'
+        out += b'MTrk' + struct.pack('>I', len(t)) + t
+    return bytes(out)
+
+
 def songs(cache, content):
     """The island's five songs into content/songs. pack/midi.pack, the music tab and the squares they play in are by hand."""
     st = Store(cache)
     for i, n in SONGS.items():
-        with open(os.path.join(content, 'songs', n + '.mid'), 'wb') as f: f.write(track_to_midi(st.read(6, i)))
+        mid = track_to_midi(st.read(6, i))
+        if i in BARS: mid = fit(mid, BARS[i])
+        assert len(mid) < CLIENT_ROOM, (n, len(mid))
+        with open(os.path.join(content, 'songs', n + '.mid'), 'wb') as f: f.write(mid)
 
 
 def main():
