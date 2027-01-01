@@ -40,13 +40,14 @@ NPCS = """
 8667 puffer_fish ready=osrs:7663 walk=osrs:7664
 7781 puffer_fish_flat ready=osrs:7661 walk=osrs:7662
 7782 fish_shoal ready=shoal_ready walk=shoal_walk
+7757 farming_tools_leprechaun_sea ready=osrs:7649
 7796 lobstrosity ready=osrs:6263 walk=osrs:6264 attack=osrs:6265 defend=osrs:6266 death=osrs:6267
 """
 SEQS = {7701: 'human_inhale_pufferfish', 7739: 'human_fail_pufferfish', 7702: 'human_swim_cavewall', 7703: 'human_swim_fast',
         7704: 'human_swim_shipwall', 7705: 'human_swim_hole_enter', 7706: 'human_swim_hole_leave', 7707: 'human_swim_steal',
         7708: 'human_swim_steal_fail', 7709: 'human_swim_steal_success', 7710: 'human_swim_steal_fail_end',
         7660: 'puffer_fish_puff', 7661: 'puffer_fish_flat_ready', 7662: 'puffer_fish_flat_swim', 7663: 'puffer_fish_ready',
-        7664: 'puffer_fish_swim', 7669: 'mairin_ready', 7673: 'fossil_clam_shut', 7674: 'fossil_clam_open',
+        7664: 'puffer_fish_swim', 7649: 'farming_tools_leprechaun_sea_ready', 7669: 'mairin_ready', 7673: 'fossil_clam_shut', 7674: 'fossil_clam_open',
         6263: 'lobstrosity_ready', 6264: 'lobstrosity_walk', 6265: 'lobstrosity_attack', 6266: 'lobstrosity_defend',
         6267: 'lobstrosity_death'}
 ITEMS = {21649: 'merfolk_trident', 21652: 'drift_net', 21655: 'pufferfish', 21656: 'mermaids_tear', 21658: 'mermaids_tear_2',
